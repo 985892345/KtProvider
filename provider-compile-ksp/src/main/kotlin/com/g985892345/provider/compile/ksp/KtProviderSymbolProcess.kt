@@ -265,18 +265,19 @@ class KtProviderSymbolProcess(
     }
   }
   
+  /** Resolves the annotated type or infers the sole direct supertype for an unnamed provider. */
   @OptIn(KspExperimental::class)
   private fun getClazzTypeName(declaration: KSClassDeclaration, name: String, getClazz: () -> KClass<*>): TypeName? {
-    return try {
-      val clazz = getClazz.invoke()
-      if (clazz == Void::class || clazz == Nothing::class) null else clazz.asClassName()
+    val annotationType = try {
+      getClazz().asClassName()
     } catch (e: KSTypeNotPresentException) {
-      // %T::class does not require generics, so ksType.toTypeName() cannot be used.
       (e.ksType.declaration as? KSClassDeclaration)?.toClassName() ?: return null
     } catch (e: NoSuchElementException) {
-      // Retrieving the default value of clazz in Native will fail here.
+      // Some KSP versions cannot read annotation defaults from a KLIB.
       null
-    }.let {
+    }
+    // KSP can return the omitted clazz as kotlin.Nothing from a KLIB, or as java.lang.Void via reflection.
+    return annotationType?.takeUnless { it == NOTHING || it == Void::class.asClassName() }.let {
       if (it == null && name.isEmpty()) {
         val superTypesSize = declaration.superTypes.count()
         if (superTypesSize == 0) {
